@@ -1,0 +1,29 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>Local Page Table Exporter</title>
+    <link rel="stylesheet" href="popup.css">
+  </head>
+  <body>
+    <main>
+      <h1>Current page</h1>
+      <p id="page-status" class="muted">Inspect the open tab to find tables and repeated records.</p>
+      <button id="scan-button" type="button">Inspect this page</button>
+
+      <section id="results" hidden>
+        <label for="candidate-select">Data to export</label>
+        <select id="candidate-select"></select>
+        <p id="coverage-status" class="muted"></p>
+        <div class="preview-wrap">
+          <table id="preview"></table>
+        </div>
+        <button id="export-button" type="button" disabled>Download CSV</button>
+      </section>
+      <p id="error-message" class="error" role="alert" hidden></p>
+      <p class="privacy-note">Page data is processed locally and is not sent to a server.</p>
+    </main>
+    <script type="module" src="popup.js"></script>
+  </body>
+</html>

@@ -1,0 +1,27 @@
+# ---- Lead data: never commit scraped companies or email addresses ----
+data/
+*.csv
+*.xlsx
+
+# Scraper run state and logs
+*.log
+.scraper.lock
+*_progress.json
+*_status.json
+houzz scraper/*.json
+!houzz scraper/chrome-extension/**/*.json
+
+# Python / environments
+.venv/
+venv/
+env/
+__pycache__/
+*.py[cod]
+*.egg-info/
+.pytest_cache/
+
+# Editors / OS
+.vscode/
+.idea/
+.DS_Store
+Thumbs.db

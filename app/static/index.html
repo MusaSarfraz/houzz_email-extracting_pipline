@@ -1,0 +1,146 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Lead Desk</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Archivo:wdth,wght@62..125,400..800&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="app.css">
+</head>
+<body>
+<header class="top">
+  <div class="brand">Lead Desk</div>
+  <nav class="steps" role="tablist" aria-label="Sections">
+    <button role="tab" class="step" data-tab="houzz" aria-selected="true"><span class="plate">1</span>Scrape Houzz</button>
+    <button role="tab" class="step" data-tab="emails" aria-selected="false"><span class="plate">2</span>Find emails</button>
+    <button role="tab" class="step plain" data-tab="files" aria-selected="false">Files</button>
+  </nav>
+</header>
+
+<main>
+  <!-- ======================= 1. HOUZZ ======================= -->
+  <section class="tab" id="tab-houzz">
+    <div class="split">
+      <div class="side">
+        <form id="houzz-form" class="panel" autocomplete="off">
+          <h2>New scrape</h2>
+          <p class="lede">Collects company names and websites from Houzz, one state at a time. A full state can take several hours.</p>
+
+          <fieldset>
+            <legend>States</legend>
+            <div class="chips" id="state-chips" aria-live="polite"></div>
+            <input type="search" id="state-filter" placeholder="Type to find a state" aria-label="Find a state">
+            <div class="checklist" id="state-list"></div>
+          </fieldset>
+
+          <fieldset>
+            <legend>Categories</legend>
+            <label class="check"><input type="checkbox" id="cat-all" checked> <span>All <span id="cat-count"></span> categories</span></label>
+            <div class="checklist tall" id="cat-list" hidden></div>
+          </fieldset>
+
+          <fieldset>
+            <legend>Coverage</legend>
+            <div class="grid2">
+              <label>Cities per category<input type="number" id="max-cities" value="25" min="0"><small>0 means every city Houzz lists</small></label>
+              <label>Result pages per city<input type="number" id="pages-per-city" value="20" min="1" max="100"><small>Stops early when a page adds nothing</small></label>
+            </div>
+          </fieldset>
+
+          <details>
+            <summary>More options</summary>
+            <label>Listings per category<input type="number" id="max-listings" value="0" min="0"><small>0 means no cap. Use a small number for a test run.</small></label>
+            <label>Stop after this many blocked pages in a row<input type="number" id="block-abort" value="5" min="0"></label>
+            <label class="check"><input type="checkbox" id="headful"> <span>Show the browser window, so you can solve a challenge by hand</span></label>
+          </details>
+
+          <div class="actions">
+            <button type="submit" class="primary" id="houzz-go">Start scrape</button>
+            <button type="button" class="ghost" id="preflight">Check setup</button>
+          </div>
+          <p class="note">Run one scrape per internet connection. Houzz blocks a second browser on the same connection.</p>
+        </form>
+
+        <form id="send-form" class="panel">
+          <h2>Send list</h2>
+          <p class="lede">Takes the leads you haven't sent yet, writes them to today's send list, and records them as sent so they never go out twice.</p>
+          <label>Leads from<select id="send-source"></select></label>
+          <label>At most<input type="number" id="send-limit" value="0" min="0"><small>0 means every new lead</small></label>
+          <div class="actions">
+            <button type="submit" class="primary" id="send-go">Build send list</button>
+            <button type="button" class="ghost" id="send-count">Count new leads</button>
+          </div>
+          <p class="note" id="send-note"></p>
+        </form>
+      </div>
+      <div class="runs" id="runs-houzz" aria-live="polite"></div>
+    </div>
+  </section>
+
+  <!-- ======================= 2. EMAILS ======================= -->
+  <section class="tab" id="tab-emails" hidden>
+    <div class="split">
+      <div class="side">
+        <form id="email-form" class="panel" autocomplete="off">
+          <h2>Find emails</h2>
+          <p class="lede">Visits each company's website, collects the email addresses on it, and pairs a contact name where the site shows one.</p>
+
+          <fieldset>
+            <legend>Companies</legend>
+            <div class="seg" role="radiogroup" aria-label="Where the companies come from">
+              <label><input type="radio" name="src" value="existing" checked> A file in Lead Desk</label>
+              <label><input type="radio" name="src" value="upload"> Upload a CSV</label>
+            </div>
+            <div id="src-existing">
+              <select id="email-source" aria-label="Company file"></select>
+            </div>
+            <div id="src-upload" hidden>
+              <label class="drop" id="drop">
+                <input type="file" id="email-file" accept=".csv,text/csv">
+                <span id="drop-text">Drop a CSV here or choose one. It needs a website column; a company name column is optional.</span>
+              </label>
+            </div>
+          </fieldset>
+
+          <fieldset>
+            <legend>Speed</legend>
+            <div class="grid2">
+              <label>Sites at once<input type="number" id="concurrency" value="24" min="1" max="100"><small>24 suits most connections</small></label>
+              <label>Test on the first<input type="number" id="sites" value="0" min="0"><small>sites only. 0 means every site.</small></label>
+            </div>
+            <label class="check" id="stealth-row"><input type="checkbox" id="stealth"> <span>Retry sites that block bots in a stealth browser</span></label>
+            <small class="note" id="stealth-note"></small>
+          </fieldset>
+
+          <div class="actions">
+            <button type="submit" class="primary" id="email-go">Find emails</button>
+          </div>
+        </form>
+      </div>
+      <div class="runs" id="runs-emails" aria-live="polite"></div>
+    </div>
+  </section>
+
+  <!-- ======================= FILES ======================= -->
+  <section class="tab" id="tab-files" hidden>
+    <div class="files-head">
+      <h2>Files</h2>
+      <p class="lede">Everything Lead Desk has produced, newest first. Files are kept in the <code>data</code> folder next to the app.</p>
+      <div class="filters" id="file-filters"></div>
+    </div>
+    <div class="table-wrap">
+      <table class="files">
+        <thead><tr><th>File</th><th>Type</th><th class="num">Rows</th><th class="num">Size</th><th>Changed</th><th><span class="sr">Actions</span></th></tr></thead>
+        <tbody id="file-rows"></tbody>
+      </table>
+    </div>
+  </section>
+</main>
+
+<div class="toast" id="toast" role="status" aria-live="assertive" hidden></div>
+
+<script src="app.js"></script>
+</body>
+</html>

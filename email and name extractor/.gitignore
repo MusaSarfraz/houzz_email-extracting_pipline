@@ -1,0 +1,18 @@
+# --- Harvested data: NEVER commit real email addresses ---
+*.csv
+webapp_jobs/
+
+# Python
+__pycache__/
+*.py[cod]
+*.egg-info/
+.pytest_cache/
+.venv/
+venv/
+env/
+
+# OS / editor
+.DS_Store
+Thumbs.db
+.vscode/
+.idea/

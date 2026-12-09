@@ -1,0 +1,14 @@
+{
+  "manifest_version": 3,
+  "name": "Local Page Table Exporter",
+  "version": "0.1.0",
+  "description": "Select repeated data on the current page and export it locally as CSV.",
+  "permissions": ["activeTab", "scripting", "downloads"],
+  "background": {
+    "service_worker": "src/service-worker.js"
+  },
+  "action": {
+    "default_title": "Inspect current page",
+    "default_popup": "popup.html"
+  }
+}

@@ -1,0 +1,13 @@
+# Lead Desk: everything both tools and the control panel need.
+# Email finder
+httpx[http2]>=0.27
+beautifulsoup4>=4.12
+lxml>=5.0
+tldextract>=5.1
+dnspython>=2.6
+# Houzz scraper (also run: python -m playwright install chromium)
+playwright==1.64.0
+# Control panel
+fastapi>=0.110
+uvicorn>=0.27
+python-multipart>=0.0.9
