@@ -4,6 +4,7 @@ httpx[http2]>=0.27
 beautifulsoup4>=4.12
 lxml>=5.0
 tldextract>=5.1
+openpyxl>=3.1          # reads .xlsx email lists in Consolidate
 dnspython>=2.6
 # Houzz scraper (also run: python -m playwright install chromium)
 playwright==1.64.0

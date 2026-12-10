@@ -15,6 +15,7 @@
   <nav class="steps" role="tablist" aria-label="Sections">
     <button role="tab" class="step" data-tab="houzz" aria-selected="true"><span class="plate">1</span>Scrape Houzz</button>
     <button role="tab" class="step" data-tab="emails" aria-selected="false"><span class="plate">2</span>Find emails</button>
+    <button role="tab" class="step" data-tab="consolidate" aria-selected="false"><span class="plate">3</span>Consolidate</button>
     <button role="tab" class="step plain" data-tab="files" aria-selected="false">Files</button>
   </nav>
 </header>
@@ -120,6 +121,56 @@
         </form>
       </div>
       <div class="runs" id="runs-emails" aria-live="polite"></div>
+    </div>
+  </section>
+
+  <!-- ======================= 3. CONSOLIDATE ======================= -->
+  <section class="tab" id="tab-consolidate" hidden>
+    <div class="split">
+      <div class="side">
+        <form id="cons-form" class="panel" autocomplete="off">
+          <h2>Consolidate</h2>
+          <p class="lede">Combines our email results with lists from other extractors, throws out junk and duplicates, and writes one list ready to send.</p>
+
+          <fieldset>
+            <legend>Our email results</legend>
+            <div class="checklist" id="cons-ours"></div>
+          </fieldset>
+
+          <fieldset>
+            <legend>Other extractors</legend>
+            <label class="drop" id="cons-drop">
+              <input type="file" id="cons-files" multiple accept=".csv,.txt,.tsv,.xlsx,.xlsm">
+              <span id="cons-drop-text">Drop .txt, .csv or .xlsx files here, or choose them. A plain list with one email per line works.</span>
+            </label>
+          </fieldset>
+
+          <fieldset>
+            <legend>Company names for bought emails</legend>
+            <small class="note">Emails whose domain matches a company's website in these files get that company's name. Optional.</small>
+            <div class="checklist" id="cons-leads"></div>
+          </fieldset>
+
+          <fieldset>
+            <legend>Leave out</legend>
+            <small class="note">Addresses in these files are never included, for example earlier send-ready lists you've already mailed.</small>
+            <div class="checklist" id="cons-exclude"></div>
+          </fieldset>
+
+          <fieldset>
+            <legend>Options</legend>
+            <div class="grid2">
+              <label>Emails per company<input type="number" id="cons-max" value="0" min="0"><small>0 keeps them all. The best ones are kept first.</small></label>
+            </div>
+            <label class="check"><input type="checkbox" id="cons-foreign"> <span>Keep companies outside the US</span></label>
+          </fieldset>
+
+          <div class="actions">
+            <button type="submit" class="primary" id="cons-go">Build send-ready list</button>
+          </div>
+        </form>
+      </div>
+      <div class="runs" id="runs-consolidate" aria-live="polite"></div>
     </div>
   </section>
 

@@ -132,6 +132,12 @@ def file_kind(rel: str) -> str:
     if rel.startswith("uploads/"):
         return "Uploaded"
     if rel.startswith("emails/"):
+        if name.startswith("send_ready_"):
+            return "Emails, rejected" if name.endswith("_rejected.csv") else "Send-ready"
+        if name.endswith("_final.csv"):
+            return "Emails, final"
+        if name.endswith("_rejected.csv"):
+            return "Emails, rejected"
         return "Emails, cleaned" if name.endswith("_clean.csv") else "Emails, raw"
     if "_backup_" in name:
         return "Backup"
@@ -450,6 +456,8 @@ async def emails_find(file: UploadFile | None = File(None), path: str = Form("")
     stem = re.sub(r"^\d{8}-\d{6}_", "", src.stem)
     raw = EMAIL_DATA / f"{stem}_emails_{time.strftime('%m%d-%H%M')}.csv"
     clean = raw.with_name(raw.stem + "_clean.csv")
+    final = raw.with_name(raw.stem + "_final.csv")
+    rejected = raw.with_name(raw.stem + "_rejected.csv")
     job_id = jobs.new_id()
     args = [str(EMAIL_DIR / "extract_clean.py"), str(src), "-o", str(raw),
             "--concurrency", str(max(1, min(100, concurrency))),
@@ -462,7 +470,7 @@ async def emails_find(file: UploadFile | None = File(None), path: str = Form("")
     n = min(total, sites) if sites else total
     title = f"Find emails for {src.name.split('_', 1)[-1] if src.parent == UPLOADS else src.name}"
     job = jobs.start(kind="emails", title=title, args=args, cwd=EMAIL_DATA,
-                     outputs=[rel(clean), rel(raw)], meta={"sites": n},
+                     outputs=[rel(final), rel(rejected), rel(clean), rel(raw)], meta={"sites": n},
                      job_id=job_id)
     return _view(job)
 
@@ -470,6 +478,54 @@ async def emails_find(file: UploadFile | None = File(None), path: str = Form("")
 # --------------------------------------------------------------------------- #
 # Meta + static
 # --------------------------------------------------------------------------- #
+async def _save_upload(file: UploadFile) -> Path:
+    data = await file.read()
+    if len(data) > MAX_UPLOAD:
+        raise HTTPException(413, f"{file.filename} is over 64 MB. Split it and upload the parts.")
+    safe = re.sub(r"[^A-Za-z0-9._ -]+", "_", os.path.basename(file.filename or "")) or "upload.csv"
+    dest = UPLOADS / f"{time.strftime('%Y%m%d-%H%M%S')}_{safe}"
+    n = 1
+    while dest.exists():
+        dest = dest.with_name(f"{dest.stem}_{n}{dest.suffix}"); n += 1
+    dest.write_bytes(data)
+    return dest
+
+
+CONSOLIDATE_TYPES = (".csv", ".txt", ".xlsx", ".xlsm", ".tsv")
+
+
+@app.post("/api/emails/consolidate")
+async def emails_consolidate(files: list[UploadFile] = File([]), paths: list[str] = Form([]),
+                             leads: list[str] = Form([]), exclude: list[str] = Form([]),
+                             max_per_company: int = Form(0), allow_foreign: bool = Form(False)):
+    inputs = [safe_data_path(p) for p in paths if p]
+    for f in files:
+        if not f.filename:
+            continue
+        if not f.filename.lower().endswith(CONSOLIDATE_TYPES):
+            raise HTTPException(400, f"{f.filename}: use a .csv, .txt or .xlsx file.")
+        inputs.append(await _save_upload(f))
+    if not inputs:
+        raise HTTPException(400, "Choose at least one email file, or upload one.")
+    out = EMAIL_DATA / f"send_ready_{time.strftime('%Y-%m-%d_%H%M')}.csv"
+    rejected = out.with_name(out.stem + "_rejected.csv")
+    args = [str(EMAIL_DIR / "consolidate.py"), *map(str, inputs), "-o", str(out)]
+    lead_paths = [str(safe_data_path(p)) for p in leads if p]
+    excl_paths = [str(safe_data_path(p)) for p in exclude if p]
+    if lead_paths:
+        args += ["--leads", *lead_paths]
+    if excl_paths:
+        args += ["--exclude", *excl_paths]
+    if max_per_company > 0:
+        args += ["--max-per-company", str(max_per_company)]
+    if allow_foreign:
+        args.append("--allow-foreign")
+    title = f"Consolidate {len(inputs)} file{'s' if len(inputs) != 1 else ''}"
+    job = jobs.start(kind="consolidate", title=title, args=args, cwd=EMAIL_DATA,
+                     outputs=[rel(out), rel(rejected)], meta={"inputs": [p.name for p in inputs]})
+    return _view(job)
+
+
 @app.get("/api/meta")
 def meta():
     return {

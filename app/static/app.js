@@ -197,6 +197,69 @@ $("#email-form").addEventListener("submit", async (e) => {
   finally { btn.disabled = false; }
 });
 
+// ---------------------------------------------------------------- consolidate
+const consDrop = $("#cons-drop");
+const CONS_DROP_TEXT = "Drop .txt, .csv or .xlsx files here, or choose them. A plain list with one email per line works.";
+function setConsName() {
+  const fs = [...$("#cons-files").files];
+  consDrop.classList.toggle("has", fs.length > 0);
+  $("#cons-drop-text").textContent = fs.length
+    ? fs.map((f) => `${f.name} (${(f.size / 1024).toFixed(0)} KB)`).join(", ")
+    : CONS_DROP_TEXT;
+}
+$("#cons-files").addEventListener("change", setConsName);
+["dragenter", "dragover"].forEach((t) => consDrop.addEventListener(t, (e) => { e.preventDefault(); consDrop.classList.add("over"); }));
+["dragleave", "drop"].forEach((t) => consDrop.addEventListener(t, (e) => { e.preventDefault(); consDrop.classList.remove("over"); }));
+consDrop.addEventListener("drop", (e) => {
+  if (e.dataTransfer.files.length) { $("#cons-files").files = e.dataTransfer.files; setConsName(); }
+});
+
+function checklist(box, files, name, empty, preselect) {
+  const el = $(box);
+  const was = new Set($$(`input[name="${name}"]:checked`, el).map((i) => i.value));
+  const first = !el.dataset.ready;
+  el.innerHTML = files.length
+    ? files.map((f) => {
+        const on = first ? preselect(f) : was.has(f.path);
+        return `<label class="check"><input type="checkbox" name="${name}" value="${esc(f.path)}" ${on ? "checked" : ""}> <span>${esc(f.name)} <small>(${esc(f.kind)}, ${plural(f.rows, "row")})</small></span></label>`;
+      }).join("")
+    : `<small class="note">${esc(empty)}</small>`;
+  if (files.length) el.dataset.ready = "1";
+}
+function renderConsSources() {
+  const ours = state.files.filter((f) => ["Emails, final", "Emails, cleaned"].includes(f.kind));
+  const newestFinal = ours.find((f) => f.kind === "Emails, final");
+  checklist("#cons-ours", ours, "cons-ours", "No email results yet. Run Find emails first, or upload everything below.",
+    (f) => newestFinal && f.path === newestFinal.path);
+  checklist("#cons-leads", state.files.filter((f) => ["Houzz leads", "Master list", "Send list"].includes(f.kind)),
+    "cons-leads", "No company files yet.", () => false);
+  checklist("#cons-exclude", state.files.filter((f) => f.kind === "Send-ready"),
+    "cons-exclude", "No earlier send-ready lists yet.", () => false);
+}
+
+$("#cons-form").addEventListener("submit", async (e) => {
+  e.preventDefault();
+  const fd = new FormData();
+  const ours = $$('input[name="cons-ours"]:checked').map((i) => i.value);
+  const ups = [...$("#cons-files").files];
+  if (!ours.length && !ups.length) return toast("Tick one of our email files or upload a list.", true);
+  ours.forEach((p) => fd.append("paths", p));
+  ups.forEach((f) => fd.append("files", f));
+  $$('input[name="cons-leads"]:checked').forEach((i) => fd.append("leads", i.value));
+  $$('input[name="cons-exclude"]:checked').forEach((i) => fd.append("exclude", i.value));
+  fd.append("max_per_company", $("#cons-max").value || "0");
+  fd.append("allow_foreign", $("#cons-foreign").checked ? "true" : "false");
+  const btn = $("#cons-go");
+  btn.disabled = true;
+  try {
+    await api("/api/emails/consolidate", { method: "POST", body: fd });
+    toast("Consolidating. The send-ready list appears on the right when it's done.");
+    $("#cons-files").value = ""; setConsName();
+    await refresh();
+  } catch (err) { toast(err.message, true); }
+  finally { btn.disabled = false; }
+});
+
 function useForEmails(path) {
   $('input[name="src"][value="existing"]').checked = true;
   $("#src-upload").hidden = true; $("#src-existing").hidden = false;
@@ -295,10 +358,11 @@ function runCard(j) {
 const EMPTY = {
   houzz: "No scrapes yet. Choose a state on the left and start one. Each state's companies land in its own file, and an interrupted scrape picks up where it stopped.",
   emails: "No email searches yet. Pick a send list or upload a CSV of companies with their websites.",
+  consolidate: "Nothing consolidated yet. Tick our results, add the other extractor's files, and build a send-ready list.",
 };
 
 function renderRuns() {
-  for (const [box, kinds, key] of [["#runs-houzz", HOUZZ_KINDS, "houzz"], ["#runs-emails", ["emails"], "emails"]]) {
+  for (const [box, kinds, key] of [["#runs-houzz", HOUZZ_KINDS, "houzz"], ["#runs-emails", ["emails"], "emails"], ["#runs-consolidate", ["consolidate"], "consolidate"]]) {
     const el = $(box);
     const list = state.jobs.filter((j) => kinds.includes(j.kind));
     // keep scroll positions of open logs across re-renders
@@ -361,7 +425,7 @@ document.addEventListener("click", async (e) => {
 });
 
 // ---------------------------------------------------------------- files
-const KIND_ORDER = ["All", "Send list", "Houzz leads", "Emails, cleaned", "Emails, raw", "Master list", "Sent ledger", "Uploaded", "Other"];
+const KIND_ORDER = ["All", "Send list", "Houzz leads", "Send-ready", "Emails, final", "Emails, rejected", "Emails, cleaned", "Emails, raw", "Master list", "Sent ledger", "Uploaded", "Other"];
 function size(n) { return n > 1048576 ? (n / 1048576).toFixed(1) + " MB" : Math.max(1, Math.round(n / 1024)) + " KB"; }
 
 function renderFiles() {
@@ -430,6 +494,7 @@ async function loadFiles() {
     state.files = await api("/api/files");
     renderSendSources();
     renderEmailSources();
+    renderConsSources();
     if (!$("#tab-files").hidden) renderFiles();
   } catch {}
 }

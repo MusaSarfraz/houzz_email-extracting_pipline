@@ -25,3 +25,6 @@ __pycache__/
 .idea/
 .DS_Store
 Thumbs.db
+
+# Email lists from other extractors (real addresses)
+other_extrcator.txt

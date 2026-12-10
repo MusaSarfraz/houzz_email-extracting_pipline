@@ -1,7 +1,9 @@
 """Extract emails + contact names from a CSV, then clean, in one step.
 
 Runs batch_extract.py's logic (emails AND a person name paired to each), then
-clean_emails.py's, producing TWO files:
+clean_emails.py's, then clean_leads.py's final pass, producing these files
+(plus <output>_final.csv, the outreach-ready list, and <output>_rejected.csv,
+every row the final pass dropped with its reason):
   <output>            raw:  company_name, company_url, emails, names, email_count
   <output>_clean.csv  tidy: company_name, company_url, email, name
                       (no-email rows dropped, junk/false-positive addresses
@@ -20,6 +22,7 @@ import sys
 
 import batch_extract
 import clean_emails
+import clean_leads
 
 
 def clean_path(output_csv: str) -> str:
@@ -54,6 +57,7 @@ def main(argv=None) -> int:
 
     clean = clean_path(raw)
     clean_emails.run(raw, clean)              # drop empties, junk, dedupe, gate names
+    clean_leads.run(clean, clean_leads.default_output(clean))   # -> _final + _rejected
     return 0
 
 

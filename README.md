@@ -51,7 +51,34 @@ Click **Find emails for these** on a send list, or open **Find emails** and pick
 
 - **Sites at once:** 24 suits most connections. Lower it on a slow connection.
 - **Test on the first** N sites to try a file quickly before the full run.
-- Each run produces two files: `<name>_emails_<time>_clean.csv` with one row per email (company, website, email, contact name), and the raw file with one row per company.
+- Each run produces these files:
+  - `<name>_emails_<time>_final.csv` is **the one to use for outreach**. It has one row per email with company, website, email, contact name, `confidence` (high/medium) and `email_type`:
+    - `company`: the email is on the company's own domain.
+    - `brand`: the domain carries the company's name.
+    - `freemail`: Gmail, Yahoo and similar.
+  - `..._rejected.csv` lists every address the final pass dropped, with the reason. Check it if a lead you expected is missing.
+  - `..._clean.csv` is the lightly cleaned list; the raw file has one row per company.
+- The final pass drops:
+  - placeholder addresses (`john@company.com`) and fake domains made from page text (`x@u.s.news`)
+  - third-party addresses (vendors, font credits, other companies)
+  - news or directory sites that produced dozens of unrelated addresses
+  - non-US businesses and gambling-spam listings
+  - duplicates
+- To re-clean an existing file: `python "email and name extractor/clean_leads.py" <file>_clean.csv` (options: `--max-per-company N`, `--allow-foreign`).
+
+### 4. Consolidate (combine with other extractors)
+Open **Consolidate** to merge our results with email lists from other tools, such as a bought list or another extractor's output, into one file to send.
+
+- **Our email results:** tick the `_final` (or `_clean`) files to include. The newest one is ticked for you.
+- **Other extractors:** drop in their files. A `.txt` with one email per line works, as does a `.csv` or `.xlsx` with an email column. Name, company and website columns are used when present.
+- **Company names for bought emails (optional):** tick Houzz lead files or the master list. A bought email whose domain matches a company's website gets that company's name and site.
+- **Leave out:** tick earlier send-ready lists so nobody gets emailed twice.
+- **Emails per company:** keeps only the best N addresses for each company. Own-domain emails and emails with a contact name come first.
+
+Every address goes through the same cleaning rules as Find emails. On top of that, it drops inboxes that never buy, such as `privacy@`, `careers@` or `abuse@`, plus platform addresses like Yelp or HomeAdvisor and non-US domains. The result is `send_ready_<date>_<time>.csv` with these columns: email, name, company_name, company_url, `confidence`, `email_type` and `sources` (which files each address came from). Bought emails that can't be tied to a company are kept as `unverified` with low confidence, so you can filter them out. A matching `_rejected.csv` lists everything that was dropped and why.
+
+From the command line:
+`python "email and name extractor/consolidate.py" ours_final.csv bought.txt -o send_ready.csv [--leads houzz_leads.csv] [--exclude old_send_ready.csv] [--max-per-company 3]`
 
 ### Files
 The **Files** page lists everything produced, with row counts. You can preview, download, delete, or send any company list to the email finder.
