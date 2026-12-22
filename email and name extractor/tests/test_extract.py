@@ -167,3 +167,57 @@ def test_pair_prefers_context_over_local_part():
     assert pair("<p>x</p>", ["john.smith@acme.com"]) == {"john.smith@acme.com": "John Smith"}
     # Role mailbox stays nameless.
     assert pair("<p>x</p>", ["info@acme.com"]) == {"info@acme.com": ""}
+
+
+# --- repair(): real broken addresses seen in scraped results ----------------
+from email_extractor.extract import repair  # noqa: E402
+
+
+def test_phone_number_not_an_email():
+    assert extract_from_text("Call today at 830-563-9128. Location") == set()
+    assert repair("today@830-563-9128.location") is None
+    assert repair("q@219.472.8645") is None
+    # spelled-out and bracketed forms still work
+    assert extract_from_text("bob at acme dot com, sue [at] acme [dot] com") == {
+        "bob@acme.com", "sue@acme.com"}
+
+
+def test_glued_word_cut_off():
+    assert extract_from_text("Email info@acme.com.Call us today") == {"info@acme.com"}
+    assert repair("x@gmail.com.you") == "x@gmail.com"
+    assert repair("x@acme.com.to") == "x@acme.com"
+    assert repair("office@builtbyunited.com.request") == "office@builtbyunited.com"
+
+
+def test_real_endings_kept():
+    assert repair("info@acme.com.au") == "info@acme.com.au"
+    assert repair("x@aosmith.com.tr") == "x@aosmith.com.tr"
+    assert repair("info@jaspergroup.us.com") == "info@jaspergroup.us.com"
+    assert repair("sales@alisan.co.in") == "sales@alisan.co.in"
+
+
+def test_sentence_fragment_dropped():
+    assert repair("springs@coroofsmith.com.call") is None
+    assert repair("a@www.acme.com") is None
+
+
+def test_front_junk_stripped():
+    assert repair("%20info@acme.com") == "info@acme.com"
+    assert repair("u003einfo@acme.com") == "info@acme.com"
+    assert repair("x3dprinting@acme.com") == "x3dprinting@acme.com"  # real, untouched
+    html_doc = ('<script>var e="\\u003einfo@acme.com"</script>'
+                '<a href="mailto:%20sales@acme.com">Sales</a>')
+    assert extract_from_html(html_doc) == {"info@acme.com", "sales@acme.com"}
+
+
+def test_not_real_inboxes():
+    for bad in ("8328368546@vtext.com", "abc@group.calendar.google.com",
+                "noreply@acme.com", "abuse@acme.com",
+                "3af74c2d9b8e4f1a2c3d4e5f6a7b8c9d@o1.ingest.sentry.io",
+                "john@company.com", "bob@site.myftpupload.com"):
+        assert repair(bad) is None, bad
+
+
+def test_normal_addresses_untouched():
+    for good in ("jane.doe@acme.com", "info@acme.co.uk", "sales@acme-roofing.net"):
+        assert repair(good) == good

@@ -27,6 +27,7 @@ from urllib.parse import urlparse
 
 import tldextract
 
+from email_extractor.extract import repair as _repair
 from email_extractor.names import clean_name as _validate_name
 from email_extractor.names import name_from_local as _name_from_local
 
@@ -156,7 +157,12 @@ def run(input_csv: str, output_csv: str) -> None:
             company_dom = _reg_domain(url)
             emails = _split_emails(r.get("emails", ""))
             names = _split_names(r.get("names", ""))
-            for i, email in enumerate(emails):
+            for i, raw_email in enumerate(emails):
+                # Same fixes the extractor applies now, so re-cleaning older
+                # results repairs them too ("%20info@", "x@acme.com.call", phones).
+                email = _repair(raw_email)
+                if not email:
+                    continue
                 local = email.split("@", 1)[0]
                 if local in _JUNK_LOCALS:
                     continue

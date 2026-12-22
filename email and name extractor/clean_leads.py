@@ -42,6 +42,8 @@ from urllib.parse import unquote, urlparse
 
 import tldextract
 
+from email_extractor.extract import repair
+
 # Offline: use the bundled public-suffix snapshot, never hit the network.
 _extract = tldextract.TLDExtract(suffix_list_urls=())
 
@@ -302,6 +304,7 @@ def clean_rows(rows: list[dict], max_per_company: int | None = None,
                 reject(r, "no email")
             continue
         email = normalize_email(r["email"])
+        email = repair(email) or email     # fixes glued endings / front junk
         if not EMAIL_RE.match(email):
             reject(r, "invalid syntax"); continue
         local, dom = email.split("@", 1)
@@ -313,6 +316,8 @@ def clean_rows(rows: list[dict], max_per_company: int | None = None,
             reject(r, "platform/vendor address"); continue
         if local in NON_SALES_LOCALS or local.split("-")[0] in NON_SALES_LOCALS:
             reject(r, "non-sales inbox (legal/hiring/press/system)"); continue
+        if repair(email) is None:
+            reject(r, "not a real inbox (phone number, text gateway, id)"); continue
         ext = _extract(dom)
         if not (ext.domain and ext.suffix):
             reject(r, "fake domain"); continue
