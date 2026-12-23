@@ -43,6 +43,7 @@ from urllib.parse import unquote, urlparse
 import tldextract
 
 from email_extractor.extract import repair
+from email_extractor.mailcheck import DEFAULT_CACHE, junk_reason, mail_servers, slip_pairs
 
 # Offline: use the bundled public-suffix snapshot, never hit the network.
 _extract = tldextract.TLDExtract(suffix_list_urls=())
@@ -67,6 +68,10 @@ TYPO_DOMAINS = {
     "hotmail.co": "hotmail.com", "hotmial.com": "hotmail.com", "hotmail.con": "hotmail.com",
     "aol.co": "aol.com", "aol.con": "aol.com", "outlook.co": "outlook.com",
     "icloud.co": "icloud.com", "bellsouth.com": "bellsouth.net",
+    "gmaill.com": "gmail.com", "gmal.com": "gmail.com", "gmali.com": "gmail.com",
+    "yahooo.com": "yahoo.com", "hotmal.com": "hotmail.com", "hotmai.com": "hotmail.com",
+    "htmail.com": "hotmail.com", "outlok.com": "outlook.com", "att.ne": "att.net",
+    "comcast.ne": "comcast.net", "sbcglobal.ne": "sbcglobal.net",
 }
 
 # Template, filler and platform addresses: never a real lead.
@@ -273,21 +278,25 @@ BASE_FIELDS = ("company_name", "company_url", "email", "name")
 
 
 def run(input_csv: str, output_csv: str, max_per_company: int | None = None,
-        allow_foreign: bool = False) -> dict:
+        allow_foreign: bool = False, check_mail_servers: bool = True) -> dict:
     with open(input_csv, newline="", encoding="utf-8-sig") as f:
         rows = [{k: (r.get(k) or "").strip() for k in BASE_FIELDS} for r in csv.DictReader(f)]
-    kept, rejected = clean_rows(rows, max_per_company, allow_foreign)
+    kept, rejected = clean_rows(rows, max_per_company, allow_foreign, check_mail_servers)
     return write_outputs(kept, rejected, output_csv, len(rows))
 
 
 def clean_rows(rows: list[dict], max_per_company: int | None = None,
-               allow_foreign: bool = False) -> tuple[list[dict], list[dict]]:
+               allow_foreign: bool = False, check_mail_servers: bool = False,
+               dns_cache=DEFAULT_CACHE, lookup=None) -> tuple[list[dict], list[dict]]:
     """Apply every cleaning rule to ``rows`` (dicts with BASE_FIELDS, plus any
     extra keys such as ``sources``, which are carried through untouched).
 
     Rows with no company / website (a bare bought email list) get every check
     that doesn't need one; their relevance can't be verified, so they are kept
     as ``unverified`` (low confidence) unless they are freemail.
+
+    ``check_mail_servers`` asks DNS whether each email's domain can receive
+    email; ``lookup`` replaces the DNS call (tests).
     """
     kept, rejected = [], []
     extra_keys = sorted({k for r in rows for k in r} - set(BASE_FIELDS))
@@ -318,6 +327,9 @@ def clean_rows(rows: list[dict], max_per_company: int | None = None,
             reject(r, "non-sales inbox (legal/hiring/press/system)"); continue
         if repair(email) is None:
             reject(r, "not a real inbox (phone number, text gateway, id)"); continue
+        why = junk_reason(email)
+        if why:
+            reject(r, why); continue
         ext = _extract(dom)
         if not (ext.domain and ext.suffix):
             reject(r, "fake domain"); continue
@@ -394,7 +406,35 @@ def clean_rows(rows: list[dict], max_per_company: int | None = None,
             "confidence": conf,
             "email_type": etype,
             **{k: s.get(k, "") for k in extra_keys},
+            "notes": "",
         })
+
+    # Scraping slips between addresses on one domain ("nfo@" next to "info@",
+    # "tinfo@" next to "info@"), and look-alike typo pairs (flagged, kept).
+    removed, notes = slip_pairs([k["email"] for k in kept])
+    still = []
+    for k in kept:
+        if k["email"] in removed:
+            reject(k, removed[k["email"]]); continue
+        k["notes"] = "; ".join(notes.get(k["email"], []))
+        still.append(k)
+    kept = still
+
+    # Can each domain receive email at all? (DNS, no mailbox connection.)
+    if check_mail_servers and kept:
+        domains = {k["email"].split("@", 1)[1] for k in kept}
+        answers = (lookup or (lambda d: mail_servers(d, dns_cache)))(domains)
+        still = []
+        for k in kept:
+            answer = answers.get(k["email"].split("@", 1)[1])
+            if answer == "none":
+                reject(k, "domain can't receive email (no mail server)"); continue
+            if answer == "no-mx":
+                k["confidence"] = "low"
+                note = "domain has a website but no mail-server record"
+                k["notes"] = f"{k['notes']}; {note}" if k["notes"] else note
+            still.append(k)
+        kept = still
 
     # Optional cap: best addresses first (own domain, named person, then role).
     if max_per_company:
@@ -463,8 +503,11 @@ def main(argv=None) -> int:
                     help="keep at most N emails per company (best first)")
     ap.add_argument("--allow-foreign", action="store_true",
                     help="keep companies whose website is on a non-US country domain")
+    ap.add_argument("--no-dns", action="store_true",
+                    help="skip checking that each domain can receive email")
     a = ap.parse_args(argv)
-    run(a.input, a.output or default_output(a.input), a.max_per_company, a.allow_foreign)
+    run(a.input, a.output or default_output(a.input), a.max_per_company, a.allow_foreign,
+        not a.no_dns)
     return 0
 
 

@@ -11,6 +11,7 @@ def _run(tmp_path, rows, **kw):
         w.writerow(["company_name", "company_url", "email", "name"])
         w.writerows(rows)
     out = tmp_path / "in_final.csv"
+    kw.setdefault("check_mail_servers", False)   # no network in tests
     clean_leads.run(str(src), str(out), **kw)
     kept = list(csv.DictReader(open(out, encoding="utf-8")))
     rej = list(csv.DictReader(open(tmp_path / "in_rejected.csv", encoding="utf-8")))
@@ -65,12 +66,12 @@ def test_news_site_dropped_but_staff_list_kept(tmp_path):
 def test_foreign_and_spam(tmp_path):
     rows = [
         ["Edinburgh cleaners", "https://easycartcleaning.co.uk", "care@easycartcleaning.co.uk", ""],
-        ["fabet79", "https://fabet79.vip", "vf555@gmail.com", ""],
+        ["fabet79", "https://fabet79.vip", "vf555vnco@gmail.com", ""],
         ["A Better Closet", "https://abettercloset.net", "info@abettercloset.net", ""],
     ]
     kept, rej = _run(tmp_path, rows)
     assert rej["care@easycartcleaning.co.uk"] == "non-US company site"
-    assert rej["vf555@gmail.com"].startswith("spam")
+    assert rej["vf555vnco@gmail.com"].startswith("spam")
     assert "info@abettercloset.net" in kept
     kept, _ = _run(tmp_path, rows, allow_foreign=True)
     assert "care@easycartcleaning.co.uk" in kept

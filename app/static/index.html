@@ -162,6 +162,8 @@
             <div class="grid2">
               <label>Emails per company<input type="number" id="cons-max" value="0" min="0"><small>0 keeps them all. The best ones are kept first.</small></label>
             </div>
+            <label class="check"><input type="checkbox" id="cons-dns" checked> <span>Check that each domain can receive email</span></label>
+            <small class="note">Looks up each domain's mail server (no email is sent). Domains that can't receive email are removed. Takes about a minute per 2,000 domains.</small>
             <label class="check"><input type="checkbox" id="cons-foreign"> <span>Keep companies outside the US</span></label>
           </fieldset>
 

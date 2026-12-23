@@ -33,7 +33,7 @@ def test_merge_ours_with_bare_list(tmp_path):
                       "sales@otherco.com\n"
                       "franks.re\n", encoding="utf-8")
     out = tmp_path / "send_ready.csv"
-    stats = consolidate.consolidate([ours, str(bought)], str(out))
+    stats = consolidate.consolidate([ours, str(bought)], str(out), check_mail_servers=False)
     kept = {r["email"]: r for r in _read(out)}
     assert set(kept) == {"info@acmeroofing.com", "joe@acmeroofing.com",
                          "bob.builder@gmail.com", "sales@otherco.com"}
@@ -60,7 +60,8 @@ def test_leads_file_names_bare_emails_and_exclude(tmp_path):
     excl = tmp_path / "already.txt"
     excl.write_text("old@sent.com\n", encoding="utf-8")
     out = tmp_path / "send_ready.csv"
-    consolidate.consolidate([bought], str(out), leads=[leads], exclude=[str(excl)])
+    consolidate.consolidate([bought], str(out), leads=[leads], exclude=[str(excl)],
+                            check_mail_servers=False)
     kept = {r["email"]: r for r in _read(out)}
     assert list(kept) == ["tom@deltaplumb.com"]
     assert kept["tom@deltaplumb.com"]["company_name"] == "Delta Plumbing"

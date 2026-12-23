@@ -497,7 +497,8 @@ CONSOLIDATE_TYPES = (".csv", ".txt", ".xlsx", ".xlsm", ".tsv")
 @app.post("/api/emails/consolidate")
 async def emails_consolidate(files: list[UploadFile] = File([]), paths: list[str] = Form([]),
                              leads: list[str] = Form([]), exclude: list[str] = Form([]),
-                             max_per_company: int = Form(0), allow_foreign: bool = Form(False)):
+                             max_per_company: int = Form(0), allow_foreign: bool = Form(False),
+                             check_dns: bool = Form(True)):
     inputs = [safe_data_path(p) for p in paths if p]
     for f in files:
         if not f.filename:
@@ -520,6 +521,8 @@ async def emails_consolidate(files: list[UploadFile] = File([]), paths: list[str
         args += ["--max-per-company", str(max_per_company)]
     if allow_foreign:
         args.append("--allow-foreign")
+    if not check_dns:
+        args.append("--no-dns")
     title = f"Consolidate {len(inputs)} file{'s' if len(inputs) != 1 else ''}"
     job = jobs.start(kind="consolidate", title=title, args=args, cwd=EMAIL_DATA,
                      outputs=[rel(out), rel(rejected)], meta={"inputs": [p.name for p in inputs]})

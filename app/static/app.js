@@ -249,6 +249,7 @@ $("#cons-form").addEventListener("submit", async (e) => {
   $$('input[name="cons-exclude"]:checked').forEach((i) => fd.append("exclude", i.value));
   fd.append("max_per_company", $("#cons-max").value || "0");
   fd.append("allow_foreign", $("#cons-foreign").checked ? "true" : "false");
+  fd.append("check_dns", $("#cons-dns").checked ? "true" : "false");
   const btn = $("#cons-go");
   btn.disabled = true;
   try {

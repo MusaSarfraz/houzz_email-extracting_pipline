@@ -28,3 +28,9 @@ Thumbs.db
 
 # Email lists from other extractors (real addresses)
 other_extrcator.txt
+
+# DNS answers cached by the mail-server check
+.mail_server_cache.json
+
+# Local copy of the email-verifier project (its useful parts are built in)
+check-if-email-exists-python/

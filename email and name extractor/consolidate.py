@@ -13,7 +13,8 @@ Steps:
   3. merge duplicates across files: one row per address, best details kept,
      `sources` lists every file it came from
   4. run clean_leads' rules (placeholders, fake domains, third-party, news
-     sites, spam, non-US, duplicates, bad names)
+     sites, spam, non-US, duplicates, bad names, scraping slips) and check
+     that each domain can receive email (DNS; --no-dns to skip)
   5. optionally drop addresses already in a "do not send" file
   6. write <output> + <output stem>_rejected.csv
 
@@ -131,7 +132,7 @@ def read_file(path: str) -> tuple[list[dict], list[dict]]:
 # --------------------------------------------------------------------------- #
 def consolidate(inputs: list[str], output: str, leads: list[str] = (),
                 exclude: list[str] = (), max_per_company: int | None = None,
-                allow_foreign: bool = False) -> dict:
+                allow_foreign: bool = False, check_mail_servers: bool = True) -> dict:
     # 1. read
     per_file: list[tuple[str, list[dict]]] = []
     domain_map: dict[str, dict] = {}
@@ -171,7 +172,8 @@ def consolidate(inputs: list[str], output: str, leads: list[str] = (),
     dup_across = total - len(rows)
 
     # 4. clean
-    kept, rejected = clean_leads.clean_rows(rows, max_per_company, allow_foreign)
+    kept, rejected = clean_leads.clean_rows(rows, max_per_company, allow_foreign,
+                                            check_mail_servers)
 
     # 5. do-not-send list
     if exclude:
@@ -208,8 +210,11 @@ def main(argv=None) -> int:
                     help="files of addresses never to include (already sent, unsubscribed)")
     ap.add_argument("--max-per-company", type=int, default=None)
     ap.add_argument("--allow-foreign", action="store_true")
+    ap.add_argument("--no-dns", action="store_true",
+                    help="skip checking that each domain can receive email")
     a = ap.parse_args(argv)
-    consolidate(a.inputs, a.output, a.leads, a.exclude, a.max_per_company, a.allow_foreign)
+    consolidate(a.inputs, a.output, a.leads, a.exclude, a.max_per_company, a.allow_foreign,
+                not a.no_dns)
     return 0
 
 

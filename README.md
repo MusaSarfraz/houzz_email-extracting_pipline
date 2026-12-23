@@ -77,6 +77,13 @@ Open **Consolidate** to merge our results with email lists from other tools, suc
 
 Every address goes through the same cleaning rules as Find emails. On top of that, it drops inboxes that never buy, such as `privacy@`, `careers@` or `abuse@`, plus platform addresses like Yelp or HomeAdvisor and non-US domains. The result is `send_ready_<date>_<time>.csv` with these columns: email, name, company_name, company_url, `confidence`, `email_type` and `sources` (which files each address came from). Bought emails that can't be tied to a company are kept as `unverified` with low confidence, so you can filter them out. A matching `_rejected.csv` lists everything that was dropped and why.
 
+**Check that each domain can receive email** (ticked by default) looks up each domain's mail server through public DNS. No email is sent and no mailbox is contacted.
+- Domains that don't exist or take no mail are removed.
+- A domain with a website but no mail-server record is kept, with low confidence and a note.
+- Answers are saved for 30 days in `email and name extractor/.mail_server_cache.json`, so repeat runs are faster.
+
+A `notes` column flags possible typos, such as two addresses one letter apart on the same domain. Both are kept so you can choose.
+
 From the command line:
 `python "email and name extractor/consolidate.py" ours_final.csv bought.txt -o send_ready.csv [--leads houzz_leads.csv] [--exclude old_send_ready.csv] [--max-per-company 3]`
 
