@@ -34,8 +34,9 @@ python scraper.py "Pennsylvania" --max-cities 0 --pages-per-city 20             
 
 - **Only one scraper stream per IP**: two or more on one IP get HTTP 403. The PC and the RDP
   instance each run one state.
-- `.scraper.lock` blocks duplicate runs, and a lock older than 180 s is stale. After a crash or
-  power cut, check for a dead lock before restarting.
+- The scraper has no lock file of its own. Lead Desk starts and resumes scrapes, and it refuses
+  a second Houzz scrape while one is running. If you run `scraper.py` by hand, make sure nothing
+  else is scraping.
 - Free tools only: no paid scraping APIs or proxies.
 - `daily.py` **overwrites** its output and only writes leads that haven't been sent yet, so
   re-running it mid-day shrinks the day's file. Run it once per day. To rebuild a day's file,

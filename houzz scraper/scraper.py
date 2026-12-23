@@ -746,56 +746,6 @@ def _norm_href(href: str) -> str:
                        parts.path.rstrip("/"), "", ""))
 
 
-# --------------------------------------------------------------------------- #
-# Single-instance lock
-# --------------------------------------------------------------------------- #
-# Only ONE scraper may run on this machine at a time. Two streams on one IP
-# throttle each other with 403s (worse yield than one clean stream), so a second
-# start refuses while the first is alive. The lock is a small file whose
-# modification time is refreshed as a heartbeat; if it goes stale (the owner
-# crashed) a new run takes it over.
-LOCK_PATH = os.path.join(os.path.dirname(os.path.abspath(__file__)), ".scraper.lock")
-LOCK_STALE_SECONDS = 180
-
-
-def acquire_lock() -> bool:
-    """Take the single-instance lock, or exit if another scraper holds it."""
-    if os.path.exists(LOCK_PATH):
-        age = time.time() - os.path.getmtime(LOCK_PATH)
-        if age < LOCK_STALE_SECONDS:
-            try:
-                owner = open(LOCK_PATH, encoding="utf-8").read().strip()
-            except OSError:
-                owner = "?"
-            logging.error(
-                "Another scraper is already running on this machine "
-                "(lock held by pid %s, %.0fs old). Only one runs at a time -- "
-                "exiting. Stop the other one first, or delete %s if it crashed.",
-                owner, age, LOCK_PATH)
-            sys.exit(2)
-        logging.warning("Found a stale lock (%.0fs old); taking it over.", age)
-    with open(LOCK_PATH, "w", encoding="utf-8") as fh:
-        fh.write(str(os.getpid()))
-    import atexit
-    atexit.register(release_lock)
-    return True
-
-
-def refresh_lock() -> None:
-    """Heartbeat: bump the lock's mtime so it isn't seen as stale."""
-    try:
-        os.utime(LOCK_PATH, None)
-    except OSError:
-        pass
-
-
-def release_lock() -> None:
-    try:
-        os.remove(LOCK_PATH)
-    except OSError:
-        pass
-
-
 def next_city_page_url(page):
     """URL of the next page WITHIN the current city listing, or None if this is
     the last page. Uses Houzz's own 'Next' pagination link so we never hand-build
@@ -949,7 +899,6 @@ def scrape_category(context, category: str, abbr: str, max_cities: int,
                             record = extract_profile_details(prof, record)
                     finally:
                         prof.close()
-                    refresh_lock()                  # heartbeat: we're alive
                     time.sleep(random.uniform(0.4, 1.0))  # light per-profile pause
                     if not record["location"]:
                         record["location"] = label  # sponsor fallback
@@ -1194,8 +1143,6 @@ def main():
         handlers=[logging.StreamHandler(sys.stdout),
                   logging.FileHandler("scraper.log", encoding="utf-8")],
     )
-
-    acquire_lock()   # only one scraper per machine; exits if another is running
 
     states = [s.strip() for s in args.states.split(",") if s.strip()]
     if not states:

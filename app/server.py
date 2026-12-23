@@ -40,7 +40,6 @@ HOUZZ_DATA = DATA / "houzz"
 EMAIL_DATA = DATA / "emails"
 UPLOADS = DATA / "uploads"
 STATIC = Path(__file__).resolve().parent / "static"
-LOCK_FILE = HOUZZ_DIR / ".scraper.lock"
 MAX_UPLOAD = 64 * 1024 * 1024
 
 for d in (HOUZZ_DATA, EMAIL_DATA, UPLOADS):
@@ -65,22 +64,6 @@ CATEGORIES = list(scraper.CATEGORY_SLUGS)
 jobs = JobManager()
 
 
-def _release_dead_scraper_lock(job: dict) -> None:
-    """A killed scraper can't run its exit hook, so its lock file would block
-    the next run for 3 minutes. Remove it if it belongs to that process."""
-    if job["kind"] != "houzz" or not LOCK_FILE.exists():
-        return
-    try:
-        owner = LOCK_FILE.read_text(encoding="utf-8").strip()
-    except OSError:
-        return
-    if owner == str(job.get("pid")):
-        try:
-            LOCK_FILE.unlink()
-        except OSError:
-            pass
-
-
 def _restore_send_list(job: dict) -> None:
     """Undo the safety rename when a send-list run wrote no new file."""
     moved = job["kind"] == "daily" and job["meta"].get("moved")
@@ -90,7 +73,6 @@ def _restore_send_list(job: dict) -> None:
         jobs._save(job)
 
 
-jobs.on_finish.append(_release_dead_scraper_lock)
 jobs.on_finish.append(_restore_send_list)
 
 
