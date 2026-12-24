@@ -43,6 +43,7 @@ from urllib.parse import unquote, urlparse
 import tldextract
 
 from email_extractor.extract import repair
+from email_extractor.socials import SOCIAL_FIELDS
 from email_extractor.mailcheck import DEFAULT_CACHE, junk_reason, mail_servers, slip_pairs
 
 # Offline: use the bundled public-suffix snapshot, never hit the network.
@@ -280,7 +281,10 @@ BASE_FIELDS = ("company_name", "company_url", "email", "name")
 def run(input_csv: str, output_csv: str, max_per_company: int | None = None,
         allow_foreign: bool = False, check_mail_servers: bool = True) -> dict:
     with open(input_csv, newline="", encoding="utf-8-sig") as f:
-        rows = [{k: (r.get(k) or "").strip() for k in BASE_FIELDS} for r in csv.DictReader(f)]
+        reader = csv.DictReader(f)
+        # Social media columns from the email finder ride along untouched.
+        cols = [*BASE_FIELDS, *(c for c in SOCIAL_FIELDS if c in (reader.fieldnames or []))]
+        rows = [{k: (r.get(k) or "").strip() for k in cols} for r in reader]
     kept, rejected = clean_rows(rows, max_per_company, allow_foreign, check_mail_servers)
     return write_outputs(kept, rejected, output_csv, len(rows))
 
@@ -299,7 +303,7 @@ def clean_rows(rows: list[dict], max_per_company: int | None = None,
     email; ``lookup`` replaces the DNS call (tests).
     """
     kept, rejected = [], []
-    extra_keys = sorted({k for r in rows for k in r} - set(BASE_FIELDS))
+    extra_keys = list(dict.fromkeys(k for r in rows for k in r if k not in BASE_FIELDS))
 
     def reject(r, reason):
         rejected.append({**{k: r.get(k, "") for k in (*BASE_FIELDS, *extra_keys)}, "reason": reason})
@@ -458,18 +462,22 @@ def clean_rows(rows: list[dict], max_per_company: int | None = None,
 
 def write_outputs(kept: list[dict], rejected: list[dict], output_csv: str,
                   input_rows: int, rejected_csv: str | None = None) -> dict:
+    # Social media columns go last, so the existing columns keep their places.
     extra = [k for k in (kept[0] if kept else {}) if k not in
-             (*BASE_FIELDS, "confidence", "email_type")]
+             (*BASE_FIELDS, "confidence", "email_type", *SOCIAL_FIELDS)]
+    socials = [k for k in SOCIAL_FIELDS if k in (kept[0] if kept else rejected[0] if rejected else {})]
     out = Path(output_csv)
     stem = out.stem[:-6] if out.stem.endswith("_final") else out.stem
     rej = Path(rejected_csv) if rejected_csv else out.with_name(stem + "_rejected.csv")
     with open(out, "w", newline="", encoding="utf-8") as f:
-        w = csv.DictWriter(f, fieldnames=[*BASE_FIELDS, "confidence", "email_type", *extra],
+        w = csv.DictWriter(f, fieldnames=[*BASE_FIELDS, "confidence", "email_type", *extra, *socials],
                            extrasaction="ignore")
         w.writeheader(); w.writerows(kept)
-    rej_extra = [k for k in (rejected[0] if rejected else {}) if k not in (*BASE_FIELDS, "reason")]
+    rej_extra = [k for k in (rejected[0] if rejected else {})
+                 if k not in (*BASE_FIELDS, "reason", *SOCIAL_FIELDS)]
     with open(rej, "w", newline="", encoding="utf-8") as f:
-        w = csv.DictWriter(f, fieldnames=[*BASE_FIELDS, *rej_extra, "reason"], extrasaction="ignore")
+        w = csv.DictWriter(f, fieldnames=[*BASE_FIELDS, *rej_extra, "reason", *socials],
+                           extrasaction="ignore")
         w.writeheader(); w.writerows(rejected)
 
     reasons = Counter(x["reason"] for x in rejected)

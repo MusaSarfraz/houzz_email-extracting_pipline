@@ -58,6 +58,11 @@ Click **Find emails for these** on a send list, or open **Find emails** and pick
     - `freemail`: Gmail, Yahoo and similar.
   - `..._rejected.csv` lists every address the final pass dropped, with the reason. Check it if a lead you expected is missing.
   - `..._clean.csv` is the lightly cleaned list; the raw file has one row per company.
+- **Social media:** every file also has `facebook`, `instagram`, `linkedin`, `twitter`, `youtube` and `tiktok` columns at the end, with one profile link per platform (blank if the site links none). They come from the same pages, so they don't slow the run.
+  - Share buttons, single posts and videos, and website-builder or theme accounts (Wix, GoDaddy, WordPress, …) are skipped.
+  - If a site links several accounts on one platform, the one matching the website's name is used, otherwise the one linked from the most pages.
+  - If the company's website is itself a Facebook page, that page goes in `facebook`.
+  - Only the raw file keeps companies without an email, so look there for social links of companies that had none.
 - The final pass drops:
   - placeholder addresses (`john@company.com`) and fake domains made from page text (`x@u.s.news`)
   - third-party addresses (vendors, font credits, other companies)

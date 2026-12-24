@@ -30,6 +30,7 @@ import tldextract
 from email_extractor.extract import repair as _repair
 from email_extractor.names import clean_name as _validate_name
 from email_extractor.names import name_from_local as _name_from_local
+from email_extractor.socials import SOCIAL_FIELDS
 
 # Local-part patterns that are almost always generated noise, not real inboxes.
 _JUNK_LOCALS = {"email", "youremail", "yourname", "example", "test"}
@@ -151,9 +152,12 @@ def run(input_csv: str, output_csv: str) -> None:
 
     with open(input_csv, newline="", encoding="utf-8-sig") as f:
         reader = csv.DictReader(f)
+        # Social columns are carried along (per company) when the raw file has them.
+        socials_in = [c for c in SOCIAL_FIELDS if c in (reader.fieldnames or [])]
         for r in reader:
             company = (r.get("company_name") or "").strip()
             url = (r.get("company_url") or "").strip()
+            social = [(r.get(c) or "").strip() for c in socials_in]
             company_dom = _reg_domain(url)
             emails = _split_emails(r.get("emails", ""))
             names = _split_names(r.get("names", ""))
@@ -190,7 +194,7 @@ def run(input_csv: str, output_csv: str) -> None:
                 cur = chosen.get(email)
                 if cur is None:
                     chosen[email] = {"company": company, "url": url,
-                                     "name": name, "matched": matched}
+                                     "name": name, "matched": matched, "social": social}
                     continue
                 # Already claimed by a company -> this is a cross-company dup.
                 collapsed += 1
@@ -199,15 +203,15 @@ def run(input_csv: str, output_csv: str) -> None:
                 # its own company, so it may not hold for this owner.)
                 if matched and not cur["matched"]:
                     chosen[email] = {"company": company, "url": url,
-                                     "name": name, "matched": matched}
+                                     "name": name, "matched": matched, "social": social}
 
-    rows_out = [(v["company"], v["url"], email, v["name"])
+    rows_out = [(v["company"], v["url"], email, v["name"], *v["social"])
                 for email, v in chosen.items()]
     rows_out.sort(key=lambda x: (x[0].lower(), x[2]))
 
     with open(output_csv, "w", newline="", encoding="utf-8") as f:
         w = csv.writer(f)
-        w.writerow(["company_name", "company_url", "email", "name"])
+        w.writerow(["company_name", "company_url", "email", "name", *socials_in])
         w.writerows(rows_out)
 
     companies_with = {r[0] for r in rows_out if r[0]}

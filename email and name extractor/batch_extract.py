@@ -5,6 +5,9 @@ few likely contact/about pages, extracts + de-obfuscates emails using the
 project's own extract.py, keeps only syntactically valid ones, and writes the
 results incrementally to an output CSV so progress survives interruption.
 
+The same pages also give each business's social media profiles (facebook,
+instagram, linkedin, twitter, youtube, tiktok columns); no extra requests.
+
 Usage:
     python batch_extract.py INPUT.csv -o OUTPUT.csv [--sites N] [--concurrency N]
 """
@@ -30,6 +33,7 @@ from bs4 import BeautifulSoup
 
 from email_extractor.extract import extract_from_html
 from email_extractor.names import pair as pair_names
+from email_extractor.socials import SOCIAL_FIELDS, extract_socials, pick_socials
 from email_extractor.validate import is_valid_syntax
 
 # Preferred header names (checked first, in order), and a value-sniffing
@@ -347,7 +351,7 @@ def _harvest(markup: str, names: dict[str, str]) -> None:
     ``names`` maps email -> person name (or "") and is updated in place across
     all of a site's pages; a real name never gets overwritten by a blank one.
     """
-    _merge(names, _parse_page(markup))
+    _merge(names, _parse_page(markup)[0])
 
 
 def _merge(names: dict[str, str], found: dict[str, str]) -> None:
@@ -362,16 +366,20 @@ def _merge(names: dict[str, str], found: dict[str, str]) -> None:
 # downloads. These two pure functions run in a process pool (see _cpu) so the
 # parsing spreads over several cores while the main process keeps fetching.
 
-def _parse_page(markup: str) -> dict[str, str]:
+def _parse_page(markup: str) -> tuple[dict[str, str], dict[str, list[str]]]:
+    """-> ({email: name}, {platform: [profile urls]}) for one page."""
+    socials = extract_socials(markup)
     valid = {e for e in extract_from_html(markup) if is_valid_syntax(e)}
     if not valid:
-        return {}
+        return {}, socials
     paired = pair_names(markup, valid)
-    return {e: paired.get(e, "") for e in valid}
+    return {e: paired.get(e, "") for e in valid}, socials
 
 
-def _parse_home(markup: str, url: str, host: str) -> tuple[dict[str, str], list[str]]:
-    return _parse_page(markup), _contact_links(markup, url, host)
+def _parse_home(markup: str, url: str, host: str
+                ) -> tuple[dict[str, str], dict[str, list[str]], list[str]]:
+    found, socials = _parse_page(markup)
+    return found, socials, _contact_links(markup, url, host)
 
 
 _POOL = None  # set by run() when --parse-workers > 0
@@ -390,8 +398,10 @@ async def _cpu(fn, *args):
     return fn(*args)
 
 
-async def find_for_site(client: httpx.AsyncClient, url: str) -> dict[str, str]:
-    """Return {email: name} for a site (name is "" when none was found).
+async def find_for_site(client: httpx.AsyncClient, url: str
+                        ) -> tuple[dict[str, str], dict[str, str]]:
+    """Return ({email: name}, {platform: profile url}) for a site. A name is ""
+    when none was found; a platform is "" when the site links no profile there.
 
     The homepage is fetched first (it tells us the real contact links); the
     remaining pages (discovered links + guessed paths) are then fetched
@@ -402,19 +412,22 @@ async def find_for_site(client: httpx.AsyncClient, url: str) -> dict[str, str]:
     host = urlparse(url).netloc.lower().removeprefix("www.")
     base = f"{urlparse(url).scheme}://{urlparse(url).netloc}"
     names: dict[str, str] = {}
+    social_pages: list[dict[str, list[str]]] = []   # one entry per page fetched
 
     # 1. Homepage first — highest signal, and it reveals the real contact links.
     site = _Site()
     home = await _get(client, url, site)
     if home:
-        found, candidates = await _cpu(_parse_home, home, url, host)
+        found, socials, candidates = await _cpu(_parse_home, home, url, host)
         _merge(names, found)
+        social_pages.append(socials)         # [0] is the homepage
         # homepage only came through the stealth browser -> keep using it
         site.use_browser = site.blocked
     else:
         candidates = []
-        if site.blocked:
-            return names          # blocked even for the browser: don't hammer the rest
+        social_pages.append({})              # no homepage
+        if site.blocked:          # blocked even for the browser: don't hammer the rest
+            return names, pick_socials(social_pages, url)
 
     # 2. Add guessed contact/about/team paths, de-dup, drop the homepage, cap.
     for path in _GUESS_PATHS:
@@ -434,10 +447,11 @@ async def find_for_site(client: httpx.AsyncClient, url: str) -> dict[str, str]:
             return await _get(client, c, site)
         pages = await asyncio.gather(*(_page(c) for c in ordered))
         parsed = await asyncio.gather(*(_cpu(_parse_page, m) for m in pages if m))
-        for found in parsed:
+        for found, socials in parsed:
             _merge(names, found)
+            social_pages.append(socials)
 
-    return names
+    return names, pick_socials(social_pages, url)
 
 
 # --- internet-outage guard (added 2026-12-03) -------------------------------
@@ -490,13 +504,14 @@ async def worker(name: str, queue: asyncio.Queue, client: httpx.AsyncClient,
         company, raw_url = item
         url = _normalize_url(raw_url)
         found: dict[str, str] = {}
+        socials = pick_socials([], url) if url else {f: "" for f in SOCIAL_FIELDS}
         if url:
             for _try in range(3):
                 try:
-                    found = await find_for_site(client, url)
+                    found, socials = await find_for_site(client, url)
                 except Exception:
                     found = {}
-                if found or await _internet_up():
+                if found or any(socials.values()) or await _internet_up():
                     break                      # real result, or genuinely no emails / dead site
                 await _wait_for_internet()     # outage: wait, then re-try this same site
         emails = sorted(found)
@@ -504,13 +519,16 @@ async def worker(name: str, queue: asyncio.Queue, client: httpx.AsyncClient,
         n_named = sum(1 for n in names if n)
         async with lock:
             writer.writerow([company, raw_url, "; ".join(emails),
-                             "; ".join(names), len(emails)])
+                             "; ".join(names), len(emails),
+                             *(socials.get(f, "") for f in SOCIAL_FIELDS)])
             out_file.flush()
             counters["done"] += 1
             if emails:
                 counters["with_email"] += 1
             counters["emails"] += len(emails)
             counters["names"] += n_named
+            if any(socials.values()):
+                counters["with_social"] += 1
             if progress_cb is not None:
                 try:
                     progress_cb(dict(counters))
@@ -524,6 +542,30 @@ async def worker(name: str, queue: asyncio.Queue, client: httpx.AsyncClient,
                     file=sys.stderr, flush=True,
                 )
         queue.task_done()
+
+
+OUTPUT_FIELDS = ["company_name", "company_url", "emails", "names", "email_count",
+                 *SOCIAL_FIELDS]
+
+
+def _add_social_columns(output_csv: str) -> None:
+    """Resuming into a file written before the social columns existed: rewrite
+    it with the new header (old rows get blank social cells) so every row
+    lines up. Files that already have the columns are left alone."""
+    with open(output_csv, newline="", encoding="utf-8") as f:
+        rows = list(csv.reader(f))
+    if not rows or all(c in rows[0] for c in SOCIAL_FIELDS):
+        return
+    head = rows[0]
+    tmp = output_csv + ".tmp"
+    with open(tmp, "w", newline="", encoding="utf-8") as f:
+        w = csv.writer(f)
+        w.writerow([*head, *(c for c in SOCIAL_FIELDS if c not in head)])
+        width = len(head)
+        for r in rows[1:]:
+            w.writerow([*r[:width], *[""] * (width - len(r[:width]))] +
+                       [""] * sum(c not in head for c in SOCIAL_FIELDS))
+    os.replace(tmp, output_csv)
 
 
 async def run(input_csv: str, output_csv: str, limit: int | None, concurrency: int,
@@ -566,6 +608,8 @@ async def run(input_csv: str, output_csv: str, limit: int | None, concurrency: i
         resume = bool(done_urls)
     except FileNotFoundError:
         pass
+    if resume:
+        _add_social_columns(output_csv)   # a file started before the social columns
 
     if resume:
         before = len(rows)
@@ -579,7 +623,7 @@ async def run(input_csv: str, output_csv: str, limit: int | None, concurrency: i
     for _ in range(concurrency):
         queue.put_nowait(None)
 
-    counters = {"done": 0, "with_email": 0, "emails": 0, "names": 0,
+    counters = {"done": 0, "with_email": 0, "emails": 0, "names": 0, "with_social": 0,
                 "total": len(rows), "skipped": len(done_urls)}
     lock = asyncio.Lock()
 
@@ -611,8 +655,7 @@ async def run(input_csv: str, output_csv: str, limit: int | None, concurrency: i
     out_file = open(output_csv, "a" if resume else "w", newline="", encoding="utf-8")
     writer = csv.writer(out_file)
     if not resume:
-        writer.writerow(["company_name", "company_url", "emails", "names",
-                         "email_count"])
+        writer.writerow(OUTPUT_FIELDS)
         out_file.flush()
 
     # Fail dead hosts faster (connect) while allowing slow pages to finish (read).
@@ -655,7 +698,8 @@ async def run(input_csv: str, output_csv: str, limit: int | None, concurrency: i
         f"\nDone: {counters['done']} sites processed, "
         f"{counters['with_email']} had emails, "
         f"{counters['emails']} emails total "
-        f"({counters['names']} with a name).\nOutput: {output_csv}",
+        f"({counters['names']} with a name), "
+        f"{counters['with_social']} had social media links.\nOutput: {output_csv}",
         file=sys.stderr,
     )
     return counters

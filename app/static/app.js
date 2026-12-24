@@ -296,7 +296,7 @@ function runBody(j) {
     const pct = total ? Math.min(100, (100 * (p.done || 0)) / total) : 0;
     if (active) html += `<div class="bar" role="progressbar" aria-valuemin="0" aria-valuemax="100" aria-valuenow="${pct.toFixed(0)}"><i style="--w:${Math.max(pct, 2)}%"></i></div>`;
     if (p.done != null || active)
-      html += `<div class="stats">${stat(`${num(p.done)} / ${num(total)}`, "sites checked")}${stat(num(p.with_email), "had emails")}${stat(num(p.emails), "emails found")}${stat(num(p.names), "with a name")}</div>`;
+      html += `<div class="stats">${stat(`${num(p.done)} / ${num(total)}`, "sites checked")}${stat(num(p.with_email), "had emails")}${stat(num(p.emails), "emails found")}${stat(num(p.names), "with a name")}${p.with_social != null ? stat(num(p.with_social), "had social links") : ""}</div>`;
     if (p.skipped) html += `<p class="state-line">${num(p.skipped)} sites were already done in an earlier run and were skipped.</p>`;
   } else if (j.kind === "houzz") {
     if (active) html += `<div class="bar" aria-label="Scrape in progress"><i></i></div>`;
